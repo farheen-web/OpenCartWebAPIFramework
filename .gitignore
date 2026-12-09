@@ -1,0 +1,47 @@
+
+# Playwright
+node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+
+
+# env files (credentials)
+config/.env.*
+!config/.env.example
+config/
+
+# reports
+reports/
+repprts/
+allure-results/
+allure-report/
+playwright-report/
+test-results/
+blob-report/
+blob-shard-*/
+all-blob-reports/
+
+# build
+dist/
+
+# auth
+src/data/auth.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# logs
+*.log
+npm-debug.log*
+PW_POM_ARCH.png
+
+# misc
+*.tgz
