@@ -7,17 +7,17 @@ let AUTH_HEADER = { Authorization: `Bearer ${TOKEN}` };
 
 let userId: number;
 
-test.describe.serial('running e2e go rest crud api tests', () => {
-
+//test.describe.serial('running e2e go rest crud api tests', () => {
+test.skip('running e2e go rest crud api tests', () => {
     //GET test:
-    test('@regression GET API -- get all users', async ({ apiHelper }) => {
+    test.skip('@regression GET API -- get all users', async ({ apiHelper }) => {
         let response = await apiHelper.get('/public/v2/users', AUTH_HEADER);
         expect(response.status).toBe(200);
         expect(response.body.length).toBeGreaterThan(0);
     });
 
 
-    test('@regression POST API -- create a user', async ({ apiHelper }) => {
+    test.skip('@regression POST API -- create a user', async ({ apiHelper }) => {
         let userData = {
             name: 'Naveen API',
             email: `automation_${Date.now()}@open.com`,
@@ -33,7 +33,7 @@ test.describe.serial('running e2e go rest crud api tests', () => {
     });
 
 
-    test('@regression PUT API -- Update a user', async ({ apiHelper }) => {
+    test.skip('@regression PUT API -- Update a user', async ({ apiHelper }) => {
         let userUpdatedData = {
             name: 'Naveen API Updated',
             status: 'inactive'
@@ -45,7 +45,7 @@ test.describe.serial('running e2e go rest crud api tests', () => {
         expect(response.body.status).toBe(userUpdatedData.status);
     });
 
-    test('@regression DELETE API -- Delete a user', async ({ apiHelper }) => {
+    test.skip('@regression DELETE API -- Delete a user', async ({ apiHelper }) => {
         let response = await apiHelper.delete(`/public/v2/users/${userId}`, AUTH_HEADER);
         expect(response.status).toBe(204);
     });

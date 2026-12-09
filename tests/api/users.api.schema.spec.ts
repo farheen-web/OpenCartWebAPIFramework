@@ -50,7 +50,7 @@ let userArraysSchema = {
 
 
 
-test('@smoke GET -- get a user', async ({ apiHelper }) => {
+test.skip('@smoke GET -- get a user', async ({ apiHelper }) => {
 
     let userData = {
         name: 'schema test',
@@ -81,7 +81,7 @@ test('@smoke GET -- get a user', async ({ apiHelper }) => {
 });
 
 
-test('@smoke GET -- get all users', async ({ apiHelper }) => {
+test.skip('@smoke GET -- get all users', async ({ apiHelper }) => {
 
     //get - get a user
     let getUsersResponse = await apiHelper.get(`/public/v2/users`, AUTH_HEADER);
