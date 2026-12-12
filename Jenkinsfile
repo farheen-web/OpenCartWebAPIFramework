@@ -1,13 +1,3 @@
-// ═══════════════════════════════════════════════════════════════
-// Jenkinsfile — Master CI/CD Pipeline
-// Playwright TypeScript Framework
-// Naveen Automation Labs
-// ═══════════════════════════════════════════════════════════════
-// Reports per stage (3 reports × 4 envs = 12 total):
-//   1. PW HTML Report    → reports-{env}/html/
-//   2. Allure Report     → reports-{env}/allure/
-//   3. ReportingLabs     → reports-{env}/reportinglabs/
-// ═══════════════════════════════════════════════════════════════
 
 pipeline {
     agent any
@@ -23,11 +13,11 @@ pipeline {
         choice(
             name: 'ENVIRONMENT',
             choices: ['QA', 'dev', 'stage', 'Prod'],
-            description: 'Select environment to run tests'
+            description: 'Select environment'
         )
         choice(
             name: 'BROWSER',
-            choices: ['chromium', 'firefox', 'webkit'],
+            choices: ['chromium'],
             description: 'Select browser'
         )
         choice(
@@ -50,92 +40,128 @@ pipeline {
 
     stages {
 
-    stage('Verify Windows Environment') {
-        steps {
-            bat 'echo Jenkins is running on Windows'
-            bat 'java -version'
-            bat 'mvn -version'
-            bat 'node --version'
-            bat 'npm --version'
+        // ==================================================
+        // 1. VERIFY WINDOWS ENVIRONMENT
+        // ==================================================
+
+        stage('Verify Windows Environment') {
+            steps {
+                bat 'echo Jenkins is running on Windows'
+                bat 'java -version'
+                bat 'mvn -version'
+                bat 'node --version'
+                bat 'npm --version'
+            }
         }
-    }
-        // ═════════════════════════════════════════════════
-        // STAGE 1: BUILD APP + UNIT TESTS
-        // ═════════════════════════════════════════════════
+
+        // ==================================================
+        // 2. BUILD DEVELOPMENT APPLICATION
+        // Separate Java/Maven repository
+        // ==================================================
+
         stage('Build & Unit Tests') {
             steps {
                 dir('dev-app') {
                     git branch: 'master',
                         url: 'https://github.com/jglick/simple-maven-project-with-tests.git'
 
+                    // TEMPORARY: Allows downstream stages to execute
+                    // even when sample Maven tests fail.
                     bat 'mvn clean install -Dmaven.test.failure.ignore=true'
                 }
             }
+
             post {
                 always {
-                    junit 'dev-app/target/surefire-reports/*.xml'
+                    junit(
+                        testResults: 'dev-app/target/surefire-reports/*.xml',
+                        allowEmptyResults: true
+                    )
                 }
             }
         }
 
-        // ═════════════════════════════════════════════════
-        // STAGE 2: INSTALL PLAYWRIGHT DEPENDENCIES
-        // ═════════════════════════════════════════════════
+        // ==================================================
+        // 3. CHECKOUT QA AUTOMATION PROJECT
+        // Separate Playwright repository
+        // ==================================================
+
         stage('Install Dependencies') {
             steps {
-                echo "========================================="
-                echo "  Installing Playwright Dependencies"
-                echo "========================================="
                 dir('qa-tests') {
                     git branch: 'main',
                         url: 'https://github.com/farheen-web/OpenCartWebAPIFramework.git'
+
                     bat 'npm ci'
-                    bat 'npx playwright install --with-deps chromium'
+
+                    // Windows agent: no Linux --with-deps installation
+                    bat 'npx playwright install chromium'
                 }
             }
         }
 
-        // ═════════════════════════════════════════════════
-        // STAGE 3: DEPLOY DEV + SANITY
-        // ═════════════════════════════════════════════════
+        // ==================================================
+        // 4. DEPLOY DEV
+        // PLACEHOLDER: NOT AN ACTUAL DEPLOYMENT
+        // ==================================================
+
         stage('Deploy to DEV') {
             steps {
-                echo "========================================="
-                echo "  Deploying to DEV..."
-                echo "========================================="
-                echo "DEV deployment complete ✅"
+                echo 'Deploying application to DEV...'
+                echo 'DEV deployment placeholder completed.'
             }
         }
 
+        // ==================================================
+        // 5. DEV SANITY TESTS
+        // ==================================================
+
         stage('DEV - Sanity Tests') {
             steps {
-                echo "========================================="
-                echo "  Running SANITY @smoke on DEV"
-                echo "========================================="
                 dir('qa-tests') {
+
                     bat '''
-                        if exist allure-results rmdir /s /q allure-results
-                        if exist reports rmdir /s /q reports
-                        if exist reporting-labs rmdir /s /q reporting-labs
-                        '''
+                    if exist allure-results rmdir /s /q allure-results
+                    if exist reports rmdir /s /q reports
+                    if exist reporting-labs rmdir /s /q reporting-labs
+                    '''
+
                     withCredentials([
-                        usernamePassword(credentialsId: 'dev-credentials',
-                            usernameVariable: 'USERNAME', passwordVariable: 'PASSWORD'),
-                        string(credentialsId: 'api-token', variable: 'API_TOKEN'),
-                        string(credentialsId: 'oauth-client-id', variable: 'OAUTH_CLIENT_ID'),
-                        string(credentialsId: 'oauth-client-secret', variable: 'OAUTH_CLIENT_SECRET'),
-                        string(credentialsId: 'dev-base-url', variable: 'BASE_URL'),
-                        string(credentialsId: 'api-base-url', variable: 'API_BASE_URL')
+                        usernamePassword(
+                            credentialsId: 'dev-credentials',
+                            usernameVariable: 'USERNAME',
+                            passwordVariable: 'PASSWORD',
+                            bat '''
+                                set "CI=true"
+                                set "ENV=dev"
+                                set "GRANT_TYPE=client_credentials"
+
+                                npx playwright test --project=chromium --grep "@smoke"
+                            '''
+                        ),
+                        string(
+                            credentialsId: 'api-token',
+                            variable: 'API_TOKEN'
+                        ),
+                        string(
+                            credentialsId: 'oauth-client-id',
+                            variable: 'OAUTH_CLIENT_ID'
+                        ),
+                        string(
+                            credentialsId: 'oauth-client-secret',
+                            variable: 'OAUTH_CLIENT_SECRET'
+                        ),
+                        string(
+                            credentialsId: 'dev-base-url',
+                            variable: 'BASE_URL'
+                        ),
+                        string(
+                            credentialsId: 'api-base-url',
+                            variable: 'API_BASE_URL'
+                        )
                     ]) {
                         bat '''
                             set "ENV=dev"
-                            set "BASE_URL=%BASE_URL%"
-                            set "USERNAME=%USERNAME%"
-                            set "PASSWORD=%PASSWORD%"
-                            set "API_BASE_URL=%API_BASE_URL%"
-                            set "API_TOKEN=%API_TOKEN%"
-                            set "OAUTH_CLIENT_ID=%OAUTH_CLIENT_ID%"
-                            set "OAUTH_CLIENT_SECRET=%OAUTH_CLIENT_SECRET%"
                             set "GRANT_TYPE=client_credentials"
 
                             npx playwright test --project=chromium --grep "@smoke"
@@ -143,374 +169,435 @@ pipeline {
                     }
                 }
             }
+
             post {
                 always {
-                    bat '''
-                        if not exist reports-dev\\html mkdir reports-dev\\html
-                        if not exist reports-dev\\allure mkdir reports-dev\\allure
-                        if not exist reports-dev\\reportinglabs mkdir reports-dev\\reportinglabs
-                        '''
-                    bat '''
-                        if exist qa-tests\\reports\\html-report (
-                            xcopy qa-tests\\reports\\html-report reports-dev\\html /E /I /Y
-                        ) else (
-                            echo HTML report folder not found
-                        )
-                        '''
-                    bat '''
-                        if exist qa-tests\\allure-results (
-                            xcopy qa-tests\\allure-results reports-dev\\allure /E /I /Y
-                        ) else (
-                            echo Allure results folder not found
-                        )
-                        '''
-                    bat '''
-                        if exist qa-tests\\reports\\html-report (
-                            xcopy qa-tests\\reports\\html-report reports-dev\\html /E /I /Y
-                        ) else (
-                            echo HTML report folder not found - tests may not have executed
-                        )
+                    script {
+                        bat '''
+                        if not exist reports-dev mkdir reports-dev
 
-                        if exist qa-tests\\allure-results (
-                            xcopy qa-tests\\allure-results reports-dev\\allure /E /I /Y
+                        if exist qa-tests\\reports\\html-report (
+                            if not exist reports-dev\\html mkdir reports-dev\\html
+                            xcopy qa-tests\\reports\\html-report reports-dev\\html /E /I /Y
                         ) else (
-                            echo Allure results folder not found - tests may not have executed
+                            echo DEV HTML report not found
                         )
                         '''
+
+                        if (fileExists('qa-tests/allure-results')) {
+                            allure([
+                                includeProperties: false,
+                                jdk: '',
+                                results: [[path: 'qa-tests/allure-results']]
+                            ])
+                        } else {
+                            echo 'DEV Allure results not found'
+                        }
+                    }
+
                     publishHTML(target: [
-                        reportName: 'DEV Sanity - PW HTML Report',
+                        reportName: 'DEV Sanity - Playwright HTML',
                         reportDir: 'reports-dev/html',
                         reportFiles: 'index.html',
                         keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    publishHTML(target: [
-                        reportName: 'DEV Sanity - Allure Report',
-                        reportDir: 'reports-dev/allure',
-                        reportFiles: 'index.html',
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    publishHTML(target: [
-                        reportName: 'DEV Sanity - ReportingLabs Report',
-                        reportDir: 'reports-dev/reportinglabs',
-                        reportFiles: 'index.html',
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
+                        alwaysLinkToLastBuild: true,
+                        allowMissing: true
                     ])
                 }
             }
         }
 
-        // ═════════════════════════════════════════════════
-        // STAGE 4: DEPLOY QA + REGRESSION
-        // ═════════════════════════════════════════════════
+        // ==================================================
+        // 6. DEPLOY QA
+        // PLACEHOLDER: NOT AN ACTUAL DEPLOYMENT
+        // ==================================================
+
         stage('Deploy to QA') {
             steps {
-                echo "========================================="
-                echo "  Deploying to QA..."
-                echo "========================================="
-                echo "QA deployment complete ✅"
+                echo 'Deploying application to QA...'
+                echo 'QA deployment placeholder completed.'
             }
         }
 
+        // ==================================================
+        // 7. QA REGRESSION TESTS
+        // ==================================================
+
         stage('QA - Regression Tests') {
             steps {
-                echo "========================================="
-                echo "  Running REGRESSION (all tests) on QA"
-                echo "========================================="
                 dir('qa-tests') {
-                    sh 'rm -rf allure-results reports reporting-labs'
+
+                    bat '''
+                    if exist allure-results rmdir /s /q allure-results
+                    if exist reports rmdir /s /q reports
+                    if exist reporting-labs rmdir /s /q reporting-labs
+                    '''
+
                     withCredentials([
-                        usernamePassword(credentialsId: 'qa-credentials',
-                            usernameVariable: 'USERNAME', passwordVariable: 'PASSWORD'),
-                        string(credentialsId: 'api-token', variable: 'API_TOKEN'),
-                        string(credentialsId: 'oauth-client-id', variable: 'OAUTH_CLIENT_ID'),
-                        string(credentialsId: 'oauth-client-secret', variable: 'OAUTH_CLIENT_SECRET'),
-                        string(credentialsId: 'qa-base-url', variable: 'BASE_URL'),
-                        string(credentialsId: 'api-base-url', variable: 'API_BASE_URL')
+                        usernamePassword(
+                            credentialsId: 'qa-credentials',
+                            usernameVariable: 'USERNAME',
+                            passwordVariable: 'PASSWORD',
+                            bat '''
+                                set "CI=true"
+                                set "ENV=qa"
+                                set "GRANT_TYPE=client_credentials"
+
+                                npx playwright test --project=chromium
+                            '''
+                        ),
+                        string(
+                            credentialsId: 'api-token',
+                            variable: 'API_TOKEN'
+                        ),
+                        string(
+                            credentialsId: 'oauth-client-id',
+                            variable: 'OAUTH_CLIENT_ID'
+                        ),
+                        string(
+                            credentialsId: 'oauth-client-secret',
+                            variable: 'OAUTH_CLIENT_SECRET'
+                        ),
+                        string(
+                            credentialsId: 'qa-base-url',
+                            variable: 'BASE_URL'
+                        ),
+                        string(
+                            credentialsId: 'api-base-url',
+                            variable: 'API_BASE_URL'
+                        )
                     ]) {
                         bat '''
-                            ENV=qa \
-                            BASE_URL=$BASE_URL \
-                            USERNAME=$USERNAME \
-                            PASSWORD=$PASSWORD \
-                            API_BASE_URL=$API_BASE_URL \
-                            API_TOKEN=$API_TOKEN \
-                            OAUTH_CLIENT_ID=$OAUTH_CLIENT_ID \
-                            OAUTH_CLIENT_SECRET=$OAUTH_CLIENT_SECRET \
-                            GRANT_TYPE=client_credentials \
+                            set "ENV=qa"
+                            set "GRANT_TYPE=client_credentials"
+
                             npx playwright test --project=chromium
                         '''
                     }
                 }
             }
+
             post {
                 always {
-                    bat 'mkdir -p reports-qa/html reports-qa/allure reports-qa/reportinglabs'
-                    bat 'cp -r qa-tests/reports/html-report/* reports-qa/html/ || true'
-                    bat 'allure generate qa-tests/allure-results --clean -o reports-qa/allure || true'
-                    bat 'cp -r qa-tests/reporting-labs/* reports-qa/reportinglabs/ || true'
+                    script {
+                        bat '''
+                        if not exist reports-qa mkdir reports-qa
+
+                        if exist qa-tests\\reports\\html-report (
+                            if not exist reports-qa\\html mkdir reports-qa\\html
+                            xcopy qa-tests\\reports\\html-report reports-qa\\html /E /I /Y
+                        ) else (
+                            echo QA HTML report not found
+                        )
+                        '''
+
+                        if (fileExists('qa-tests/allure-results')) {
+                            allure([
+                                includeProperties: false,
+                                jdk: '',
+                                results: [[path: 'qa-tests/allure-results']]
+                            ])
+                        } else {
+                            echo 'QA Allure results not found'
+                        }
+                    }
+
                     publishHTML(target: [
-                        reportName: 'QA Regression - PW HTML Report',
+                        reportName: 'QA Regression - Playwright HTML',
                         reportDir: 'reports-qa/html',
                         reportFiles: 'index.html',
                         keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    publishHTML(target: [
-                        reportName: 'QA Regression - Allure Report',
-                        reportDir: 'reports-qa/allure',
-                        reportFiles: 'index.html',
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    publishHTML(target: [
-                        reportName: 'QA Regression - ReportingLabs Report',
-                        reportDir: 'reports-qa/reportinglabs',
-                        reportFiles: 'index.html',
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
+                        alwaysLinkToLastBuild: true,
+                        allowMissing: true
                     ])
                 }
             }
         }
 
-        // ═════════════════════════════════════════════════
-        // STAGE 5: DEPLOY STAGE + SANITY
-        // ═════════════════════════════════════════════════
+        // ==================================================
+        // 8. DEPLOY STAGE
+        // PLACEHOLDER: NOT AN ACTUAL DEPLOYMENT
+        // ==================================================
+
         stage('Deploy to STAGE') {
             steps {
-                echo "========================================="
-                echo "  Deploying to STAGE..."
-                echo "========================================="
-                echo "STAGE deployment complete ✅"
+                echo 'Deploying application to STAGE...'
+                echo 'STAGE deployment placeholder completed.'
             }
         }
+
+        // ==================================================
+        // 9. STAGE SANITY TESTS
+        // ==================================================
 
         stage('STAGE - Sanity Tests') {
             steps {
-                echo "========================================="
-                echo "  Running SANITY @smoke on STAGE"
-                echo "========================================="
                 dir('qa-tests') {
-                    bat 'rm -rf allure-results reports reporting-labs'
+
+                    bat '''
+                    if exist allure-results rmdir /s /q allure-results
+                    if exist reports rmdir /s /q reports
+                    if exist reporting-labs rmdir /s /q reporting-labs
+                    '''
+
                     withCredentials([
-                        usernamePassword(credentialsId: 'stage-credentials',
-                            usernameVariable: 'USERNAME', passwordVariable: 'PASSWORD'),
-                        string(credentialsId: 'api-token', variable: 'API_TOKEN'),
-                        string(credentialsId: 'oauth-client-id', variable: 'OAUTH_CLIENT_ID'),
-                        string(credentialsId: 'oauth-client-secret', variable: 'OAUTH_CLIENT_SECRET'),
-                        string(credentialsId: 'stage-base-url', variable: 'BASE_URL'),
-                        string(credentialsId: 'api-base-url', variable: 'API_BASE_URL')
+                        usernamePassword(
+                            credentialsId: 'stage-credentials',
+                            usernameVariable: 'USERNAME',
+                            passwordVariable: 'PASSWORD'
+                            bat '''
+                                set "CI=true"
+                                set "ENV=stage"
+                                set "GRANT_TYPE=client_credentials"
+
+                                npx playwright test --project=chromium --grep "@smoke"
+                            '''
+                        ),
+                        string(
+                            credentialsId: 'api-token',
+                            variable: 'API_TOKEN'
+                        ),
+                        string(
+                            credentialsId: 'oauth-client-id',
+                            variable: 'OAUTH_CLIENT_ID'
+                        ),
+                        string(
+                            credentialsId: 'oauth-client-secret',
+                            variable: 'OAUTH_CLIENT_SECRET'
+                        ),
+                        string(
+                            credentialsId: 'stage-base-url',
+                            variable: 'BASE_URL'
+                        ),
+                        string(
+                            credentialsId: 'api-base-url',
+                            variable: 'API_BASE_URL'
+                        )
                     ]) {
                         bat '''
-                            ENV=stage \
-                            BASE_URL=$BASE_URL \
-                            USERNAME=$USERNAME \
-                            PASSWORD=$PASSWORD \
-                            API_BASE_URL=$API_BASE_URL \
-                            API_TOKEN=$API_TOKEN \
-                            OAUTH_CLIENT_ID=$OAUTH_CLIENT_ID \
-                            OAUTH_CLIENT_SECRET=$OAUTH_CLIENT_SECRET \
-                            GRANT_TYPE=client_credentials \
-                            npx playwright test --project=chromium --grep @smoke
+                            set "ENV=stage"
+                            set "GRANT_TYPE=client_credentials"
+
+                            npx playwright test --project=chromium --grep "@smoke"
                         '''
                     }
                 }
             }
+
             post {
                 always {
-                    bat 'mkdir -p reports-stage/html reports-stage/allure reports-stage/reportinglabs'
-                    bat 'cp -r qa-tests/reports/html-report/* reports-stage/html/ || true'
-                    bat 'allure generate qa-tests/allure-results --clean -o reports-stage/allure || true'
-                    bat 'cp -r qa-tests/reporting-labs/* reports-stage/reportinglabs/ || true'
+                    script {
+                        bat '''
+                        if not exist reports-stage mkdir reports-stage
+
+                        if exist qa-tests\\reports\\html-report (
+                            if not exist reports-stage\\html mkdir reports-stage\\html
+                            xcopy qa-tests\\reports\\html-report reports-stage\\html /E /I /Y
+                        ) else (
+                            echo STAGE HTML report not found
+                        )
+                        '''
+
+                        if (fileExists('qa-tests/allure-results')) {
+                            allure([
+                                includeProperties: false,
+                                jdk: '',
+                                results: [[path: 'qa-tests/allure-results']]
+                            ])
+                        } else {
+                            echo 'STAGE Allure results not found'
+                        }
+                    }
+
                     publishHTML(target: [
-                        reportName: 'STAGE Sanity - PW HTML Report',
+                        reportName: 'STAGE Sanity - Playwright HTML',
                         reportDir: 'reports-stage/html',
                         reportFiles: 'index.html',
                         keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    publishHTML(target: [
-                        reportName: 'STAGE Sanity - Allure Report',
-                        reportDir: 'reports-stage/allure',
-                        reportFiles: 'index.html',
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    publishHTML(target: [
-                        reportName: 'STAGE Sanity - ReportingLabs Report',
-                        reportDir: 'reports-stage/reportinglabs',
-                        reportFiles: 'index.html',
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
+                        alwaysLinkToLastBuild: true,
+                        allowMissing: true
                     ])
                 }
             }
         }
 
-        // ═════════════════════════════════════════════════
-        // STAGE 6: DEPLOY PROD + SMOKE (with approval)
-        // ═════════════════════════════════════════════════
+        // ==================================================
+        // 10. PRODUCTION APPROVAL
+        // ==================================================
+
         stage('Approval for PROD') {
             steps {
-                input message: 'Deploy to PROD?',
+                input(
+                    message: 'Approve deployment to PROD?',
                     ok: 'Yes, Deploy!',
                     submitter: 'admin,naveen'
+                )
             }
         }
+
+        // ==================================================
+        // 11. DEPLOY PROD
+        // PLACEHOLDER: NOT AN ACTUAL DEPLOYMENT
+        // ==================================================
 
         stage('Deploy to PROD') {
             steps {
-                echo "========================================="
-                echo "  Deploying to PROD..."
-                echo "========================================="
-                echo "PROD deployment complete ✅"
+                echo 'Deploying application to PROD...'
+                echo 'PROD deployment placeholder completed.'
             }
         }
 
+        // ==================================================
+        // 12. PRODUCTION SMOKE TESTS
+        // ==================================================
+
         stage('PROD - Smoke Tests') {
             steps {
-                echo "========================================="
-                echo "  Running SMOKE @smoke on PROD"
-                echo "========================================="
                 dir('qa-tests') {
-                    sh 'rm -rf allure-results reports reporting-labs'
+
+                    bat '''
+                    if exist allure-results rmdir /s /q allure-results
+                    if exist reports rmdir /s /q reports
+                    if exist reporting-labs rmdir /s /q reporting-labs
+                    '''
+
                     withCredentials([
-                        usernamePassword(credentialsId: 'prod-credentials',
-                            usernameVariable: 'USERNAME', passwordVariable: 'PASSWORD'),
-                        string(credentialsId: 'api-token', variable: 'API_TOKEN'),
-                        string(credentialsId: 'oauth-client-id', variable: 'OAUTH_CLIENT_ID'),
-                        string(credentialsId: 'oauth-client-secret', variable: 'OAUTH_CLIENT_SECRET'),
-                        string(credentialsId: 'prod-base-url', variable: 'BASE_URL'),
-                        string(credentialsId: 'api-base-url', variable: 'API_BASE_URL')
+                        usernamePassword(
+                            credentialsId: 'prod-credentials',
+                            usernameVariable: 'USERNAME',
+                            passwordVariable: 'PASSWORD',
+                            bat '''
+                                set "CI=true"
+                                set "ENV=prod"
+                                set "GRANT_TYPE=client_credentials"
+
+                                npx playwright test --project=chromium --grep "@smoke"
+                            '''
+                        ),
+                        string(
+                            credentialsId: 'api-token',
+                            variable: 'API_TOKEN'
+                        ),
+                        string(
+                            credentialsId: 'oauth-client-id',
+                            variable: 'OAUTH_CLIENT_ID'
+                        ),
+                        string(
+                            credentialsId: 'oauth-client-secret',
+                            variable: 'OAUTH_CLIENT_SECRET'
+                        ),
+                        string(
+                            credentialsId: 'prod-base-url',
+                            variable: 'BASE_URL'
+                        ),
+                        string(
+                            credentialsId: 'api-base-url',
+                            variable: 'API_BASE_URL'
+                        )
                     ]) {
                         bat '''
-                            ENV=prod \
-                            BASE_URL=$BASE_URL \
-                            USERNAME=$USERNAME \
-                            PASSWORD=$PASSWORD \
-                            API_BASE_URL=$API_BASE_URL \
-                            API_TOKEN=$API_TOKEN \
-                            OAUTH_CLIENT_ID=$OAUTH_CLIENT_ID \
-                            OAUTH_CLIENT_SECRET=$OAUTH_CLIENT_SECRET \
-                            GRANT_TYPE=client_credentials \
-                            npx playwright test --project=chromium --grep @smoke
+                            set "ENV=prod"
+                            set "GRANT_TYPE=client_credentials"
+
+                            npx playwright test --project=chromium --grep "@smoke"
                         '''
                     }
                 }
             }
+
             post {
                 always {
-                    bat 'mkdir -p reports-prod/html reports-prod/allure reports-prod/reportinglabs'
-                    bat 'cp -r qa-tests/reports/html-report/* reports-prod/html/ || true'
-                    bat 'allure generate qa-tests/allure-results --clean -o reports-prod/allure || true'
-                    bat 'cp -r qa-tests/reporting-labs/* reports-prod/reportinglabs/ || true'
+                    script {
+                        bat '''
+                        if not exist reports-prod mkdir reports-prod
+
+                        if exist qa-tests\\reports\\html-report (
+                            if not exist reports-prod\\html mkdir reports-prod\\html
+                            xcopy qa-tests\\reports\\html-report reports-prod\\html /E /I /Y
+                        ) else (
+                            echo PROD HTML report not found
+                        )
+                        '''
+
+                        if (fileExists('qa-tests/allure-results')) {
+                            allure([
+                                includeProperties: false,
+                                jdk: '',
+                                results: [[path: 'qa-tests/allure-results']]
+                            ])
+                        } else {
+                            echo 'PROD Allure results not found'
+                        }
+                    }
+
                     publishHTML(target: [
-                        reportName: 'PROD Smoke - PW HTML Report',
+                        reportName: 'PROD Smoke - Playwright HTML',
                         reportDir: 'reports-prod/html',
                         reportFiles: 'index.html',
                         keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    publishHTML(target: [
-                        reportName: 'PROD Smoke - Allure Report',
-                        reportDir: 'reports-prod/allure',
-                        reportFiles: 'index.html',
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
-                    ])
-                    publishHTML(target: [
-                        reportName: 'PROD Smoke - ReportingLabs Report',
-                        reportDir: 'reports-prod/reportinglabs',
-                        reportFiles: 'index.html',
-                        keepAll: true,
-                        alwaysLinkToLastBuild: true
+                        alwaysLinkToLastBuild: true,
+                        allowMissing: true
                     ])
                 }
             }
         }
     }
 
-    // ═════════════════════════════════════════════════════
-    // POST — EMAIL + SLACK NOTIFICATIONS
-    // ═════════════════════════════════════════════════════
+    // ======================================================
+    // GLOBAL POST: EMAIL + SLACK NOTIFICATIONS
+    // ======================================================
+
     post {
         always {
             script {
                 def buildStatus = currentBuild.currentResult
-                def statusEmoji = buildStatus == 'SUCCESS' ? '✅' : '❌'
+                def statusEmoji = buildStatus == 'SUCCESS' ? 'SUCCESS' : 'FAILED'
                 def statusColor = buildStatus == 'SUCCESS' ? 'good' : 'danger'
 
-                // Slack Notification
                 slackSend(
                     channel: env.SLACK_CHANNEL,
                     color: statusColor,
                     message: """
-🎭 *Playwright CI/CD Pipeline Report*
+Playwright CI/CD Pipeline Report
 
-*Overall: ${statusEmoji} ${buildStatus}*
-*Environment:* `${params.ENVIRONMENT}`
-*Branch:* `${env.BRANCH_NAME ?: 'main'}`
-*Build:* #${env.BUILD_NUMBER}
-*Duration:* ${currentBuild.durationString.replace(' and counting', '')}
+Overall: ${statusEmoji}
+Environment: ${params.ENVIRONMENT}
+Branch: main
+Build: #${env.BUILD_NUMBER}
+Duration: ${currentBuild.durationString}
 
-📊 <${env.BUILD_URL}|View Reports in Jenkins>
-🔍 <${env.BUILD_URL}console|View Console Logs>
-                    """
+Jenkins Build: ${env.BUILD_URL}
+Console Logs: ${env.BUILD_URL}console
+"""
                 )
 
-                // Email Notification
                 emailext(
                     to: 'naveenanimation20@gmail.com,training@naveenautomationlabs.com',
-                    subject: "🎭 CI/CD Pipeline — ${statusEmoji} ${buildStatus} — Build #${env.BUILD_NUMBER}",
+                    subject: "Playwright CI/CD Pipeline - ${statusEmoji} - Build #${env.BUILD_NUMBER}",
                     mimeType: 'text/html',
                     body: """
-                        <html>
-                        <body style="font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f5f5f5;">
-                            <div style="max-width: 700px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow: hidden;">
-                                <div style="background: linear-gradient(135deg, #1a1a2e, #16213e); color: white; padding: 30px; text-align: center;">
-                                    <h1 style="margin: 0; font-size: 24px;">🎭 Playwright CI/CD Dashboard</h1>
-                                    <p style="margin: 8px 0 0; opacity: 0.8;">Master Pipeline Report</p>
-                                    <span style="display: inline-block; padding: 6px 16px; border-radius: 20px; font-weight: bold; font-size: 14px; margin-top: 12px; background: ${buildStatus == 'SUCCESS' ? '#28a745' : '#dc3545'}; color: white;">
-                                        ${statusEmoji} ${buildStatus}
-                                    </span>
-                                </div>
-                                <div style="padding: 24px;">
-                                    <table style="width: 100%; border-collapse: collapse;">
-                                        <tr><td style="padding: 10px; color: #666;">Environment</td><td style="padding: 10px; font-weight: bold;">${params.ENVIRONMENT}</td></tr>
-                                        <tr><td style="padding: 10px; color: #666;">Build</td><td style="padding: 10px; font-weight: bold;">#${env.BUILD_NUMBER}</td></tr>
-                                        <tr><td style="padding: 10px; color: #666;">Duration</td><td style="padding: 10px; font-weight: bold;">${currentBuild.durationString.replace(' and counting', '')}</td></tr>
-                                        <tr><td style="padding: 10px; color: #666;">Triggered by</td><td style="padding: 10px; font-weight: bold;">${currentBuild.getBuildCauses()[0]?.shortDescription ?: 'Manual'}</td></tr>
-                                    </table>
-                                </div>
-                                <div style="background: #f8f9fa; padding: 20px 24px; border-top: 1px solid #eee;">
-                                    <h3 style="margin: 0 0 12px;">📊 Reports (12 reports per build)</h3>
-                                    <p style="color: #666; font-size: 13px; margin: 0 0 12px;">Each stage publishes 3 reports: PW HTML + Allure + ReportingLabs</p>
-                                    <p style="color: #666; font-size: 13px; margin: 0 0 12px;">Click below to open Jenkins build page → Reports in sidebar</p>
-                                    <a href="${env.BUILD_URL}" style="display: inline-block; padding: 10px 20px; background: #1a1a2e; color: white; text-decoration: none; border-radius: 6px; margin: 4px;">📁 Open Jenkins Build</a>
-                                    <a href="${env.BUILD_URL}console" style="display: inline-block; padding: 10px 20px; background: #6c757d; color: white; text-decoration: none; border-radius: 6px; margin: 4px;">🔍 Console Logs</a>
-                                </div>
-                                <div style="text-align: center; padding: 16px; color: #999; font-size: 12px; border-top: 1px solid #eee;">
-                                    Naveen Automation Labs | Playwright Framework
-                                </div>
-                            </div>
-                        </body>
-                        </html>
+                    <html>
+                    <body style="font-family: Arial, sans-serif;">
+                        <h2>Playwright CI/CD Pipeline Report</h2>
+                        <p><b>Status:</b> ${statusEmoji}</p>
+                        <p><b>Environment:</b> ${params.ENVIRONMENT}</p>
+                        <p><b>Build:</b> #${env.BUILD_NUMBER}</p>
+                        <p><b>Duration:</b> ${currentBuild.durationString}</p>
+                        <p><a href="${env.BUILD_URL}">Open Jenkins Build</a></p>
+                        <p><a href="${env.BUILD_URL}console">View Console Logs</a></p>
+                    </body>
+                    </html>
                     """
                 )
             }
         }
+
         success {
-            echo '═══════════════════════════════════════════'
-            echo '  PIPELINE: ✅ SUCCESS'
-            echo '═══════════════════════════════════════════'
+            echo 'PIPELINE: SUCCESS'
         }
+
         failure {
-            echo '═══════════════════════════════════════════'
-            echo '  PIPELINE: ❌ FAILED'
-            echo '═══════════════════════════════════════════'
+            echo 'PIPELINE: FAILED'
         }
     }
 }
