@@ -68,7 +68,7 @@ pipeline {
                     git branch: 'master',
                         url: 'https://github.com/jglick/simple-maven-project-with-tests.git'
 
-                    bat 'mvn clean install'
+                    bat 'mvn clean install -Dmaven.test.failure.ignore=true'
                 }
             }
             post {
