@@ -1,15 +1,23 @@
 
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
+import path from 'node:path';
 
-// Read environment from Jenkins or local execution
+// Read environment from Jenkins or local execution.
 const ENV = (process.env.ENV || 'qa').toLowerCase();
+
+// Load environment-specific configuration.
+const envFile = path.resolve(
+  process.cwd(),
+  `config/.env.${ENV}`
+);
+
+dotenv.config({ path: envFile });
 
 console.log('Running tests on Environment:', ENV);
 
-dotenv.config({ path: `config/.env.${ENV}` });
-
 export default defineConfig({
+
   testDir: './tests',
 
   fullyParallel: true,
@@ -22,10 +30,12 @@ export default defineConfig({
 
   reporter: [
     ['list'],
+
     ['html', {
       outputFolder: 'reports/html-report',
       open: 'never',
     }],
+
     ['allure-playwright', {
       outputFolder: 'allure-results',
       suiteTitle: true,
@@ -34,9 +44,13 @@ export default defineConfig({
 
   use: {
     baseURL: process.env.BASE_URL,
+
     screenshot: 'only-on-failure',
+
     video: 'retain-on-failure',
+
     trace: 'on-first-retry',
+
     headless: !!process.env.CI,
   },
 
@@ -45,15 +59,5 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
-
-    // Enable when required:
-    // {
-    //   name: 'firefox',
-    //   use: { ...devices['Desktop Firefox'] },
-    // },
-    // {
-    //   name: 'webkit',
-    //   use: { ...devices['Desktop Safari'] },
-    // },
   ],
 });
