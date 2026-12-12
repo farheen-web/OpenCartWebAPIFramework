@@ -252,16 +252,17 @@ pipeline {
                                 ]]
                             ])
                         } else {
-                            echo 'Allure results not found. Check whether the Allure reporter is configured in Playwright.'
+                            echo 'Allure results not found.'
                         }
 
                         // Archive reports and test artifacts.
                         archiveArtifacts(
-                            aartifacts: 'qa-tests/reports/html-report/**,qa-tests/allure-results/**,qa-tests/test-results/**',
+                            artifacts: 'qa-tests/reports/html-report/**,qa-tests/allure-results/**,qa-tests/test-results/**',
                             allowEmptyArchive: true
+                        )
                     }
                 }
-            }
+}
         }
     }
 
