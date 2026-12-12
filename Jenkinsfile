@@ -64,13 +64,11 @@ pipeline {
         // ═════════════════════════════════════════════════
         stage('Build & Unit Tests') {
             steps {
-                echo "========================================="
-                echo "  Building App + Running Unit Tests"
-                echo "========================================="
                 dir('dev-app') {
-                    git url: 'https://github.com/jglick/simple-maven-project-with-tests.git',
-                        branch: 'master'
-                    bat 'mvn clean install -Dmaven.test.failure.ignore=true'
+                    git branch: 'master',
+                        url: 'https://github.com/jglick/simple-maven-project-with-tests.git'
+
+                    bat 'mvn clean install'
                 }
             }
             post {
@@ -151,8 +149,20 @@ pipeline {
                         if not exist reports-dev\\allure mkdir reports-dev\\allure
                         if not exist reports-dev\\reportinglabs mkdir reports-dev\\reportinglabs
                         '''
-                    bat 'cp -r qa-tests/reports/html-report/* reports-dev/html/ || true'
-                    bat 'allure generate qa-tests/allure-results --clean -o reports-dev/allure || true'
+                    bat '''
+                        if exist qa-tests\\reports\\html-report (
+                            xcopy qa-tests\\reports\\html-report reports-dev\\html /E /I /Y
+                        ) else (
+                            echo HTML report folder not found
+                        )
+                        '''
+                    bat '''
+                        if exist qa-tests\\allure-results (
+                            xcopy qa-tests\\allure-results reports-dev\\allure /E /I /Y
+                        ) else (
+                            echo Allure results folder not found
+                        )
+                        '''
                     bat 'cp -r qa-tests/reporting-labs/* reports-dev/reportinglabs/ || true'
                     publishHTML(target: [
                         reportName: 'DEV Sanity - PW HTML Report',
