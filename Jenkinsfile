@@ -87,8 +87,8 @@ pipeline {
                 echo "  Installing Playwright Dependencies"
                 echo "========================================="
                 dir('qa-tests') {
-                    git url: 'https://github.com/naveenanimation20/OpenCartWebAPIFramework.git',
-                        branch: 'main'
+                    git branch: 'main',
+                        url: 'https://github.com/farheen-web/OpenCartWebAPIFramework.git'
                     bat 'npm ci'
                     bat 'npx playwright install --with-deps chromium'
                 }
@@ -128,16 +128,17 @@ pipeline {
                         string(credentialsId: 'api-base-url', variable: 'API_BASE_URL')
                     ]) {
                         bat '''
-                            ENV=dev \
-                            BASE_URL=$BASE_URL \
-                            USERNAME=$USERNAME \
-                            PASSWORD=$PASSWORD \
-                            API_BASE_URL=$API_BASE_URL \
-                            API_TOKEN=$API_TOKEN \
-                            OAUTH_CLIENT_ID=$OAUTH_CLIENT_ID \
-                            OAUTH_CLIENT_SECRET=$OAUTH_CLIENT_SECRET \
-                            GRANT_TYPE=client_credentials \
-                            npx playwright test --project=chromium --grep @smoke
+                            set "ENV=dev"
+                            set "BASE_URL=%BASE_URL%"
+                            set "USERNAME=%USERNAME%"
+                            set "PASSWORD=%PASSWORD%"
+                            set "API_BASE_URL=%API_BASE_URL%"
+                            set "API_TOKEN=%API_TOKEN%"
+                            set "OAUTH_CLIENT_ID=%OAUTH_CLIENT_ID%"
+                            set "OAUTH_CLIENT_SECRET=%OAUTH_CLIENT_SECRET%"
+                            set "GRANT_TYPE=client_credentials"
+
+                            npx playwright test --project=chromium --grep "@smoke"
                         '''
                     }
                 }
@@ -163,7 +164,19 @@ pipeline {
                             echo Allure results folder not found
                         )
                         '''
-                    bat 'cp -r qa-tests/reporting-labs/* reports-dev/reportinglabs/ || true'
+                    bat '''
+                        if exist qa-tests\\reports\\html-report (
+                            xcopy qa-tests\\reports\\html-report reports-dev\\html /E /I /Y
+                        ) else (
+                            echo HTML report folder not found - tests may not have executed
+                        )
+
+                        if exist qa-tests\\allure-results (
+                            xcopy qa-tests\\allure-results reports-dev\\allure /E /I /Y
+                        ) else (
+                            echo Allure results folder not found - tests may not have executed
+                        )
+                        '''
                     publishHTML(target: [
                         reportName: 'DEV Sanity - PW HTML Report',
                         reportDir: 'reports-dev/html',
