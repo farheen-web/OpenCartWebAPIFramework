@@ -115,7 +115,11 @@ pipeline {
                 echo "  Running SANITY @smoke on DEV"
                 echo "========================================="
                 dir('qa-tests') {
-                    bat 'rm -rf allure-results reports reporting-labs'
+                    bat '''
+                        if exist allure-results rmdir /s /q allure-results
+                        if exist reports rmdir /s /q reports
+                        if exist reporting-labs rmdir /s /q reporting-labs
+                        '''
                     withCredentials([
                         usernamePassword(credentialsId: 'dev-credentials',
                             usernameVariable: 'USERNAME', passwordVariable: 'PASSWORD'),
@@ -142,7 +146,11 @@ pipeline {
             }
             post {
                 always {
-                    bat 'mkdir -p reports-dev/html reports-dev/allure reports-dev/reportinglabs'
+                    bat '''
+                        if not exist reports-dev\\html mkdir reports-dev\\html
+                        if not exist reports-dev\\allure mkdir reports-dev\\allure
+                        if not exist reports-dev\\reportinglabs mkdir reports-dev\\reportinglabs
+                        '''
                     bat 'cp -r qa-tests/reports/html-report/* reports-dev/html/ || true'
                     bat 'allure generate qa-tests/allure-results --clean -o reports-dev/allure || true'
                     bat 'cp -r qa-tests/reporting-labs/* reports-dev/reportinglabs/ || true'

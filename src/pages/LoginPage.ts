@@ -37,7 +37,7 @@ export class LoginPage extends BasePage {
     }
 
     async doLogin(MyUSERNAME: string, MyPASSWORD: string): Promise<void> {
-        console.log(`user creds: ${MyUSERNAME} - ${MyPASSWORD}`);
+        //console.log(`user creds: ${MyUSERNAME} - ${MyPASSWORD}`);
         await this.emailId.fill(MyUSERNAME);
         await this.password.fill(MyPASSWORD);
         await this.loginBtn.click();

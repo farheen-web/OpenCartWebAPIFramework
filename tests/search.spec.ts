@@ -4,7 +4,7 @@ import { CsvHelper } from '../src/utils/CsvHelper';
 
 test.beforeEach(async ({ loginPage }) => {
     await loginPage.goToLoginPage();
-    await loginPage.doLogin(process.env.USERNAME!, process.env.PASSWORD!);
+    await loginPage.doLogin(process.env.MyUSERNAME!, process.env.MyPASSWORD!);
 });
 
 

@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
 
 //ENV=dev npx playwright test
-const ENV = process.env.ENV || "qa";
+const ENV = (process.env.ENV || "qa").toLowerCase();
 console.log('Running tests on Environment: ', ENV);
 dotenv.config({ path: `config/.env.${ENV}` });
 
@@ -16,7 +16,7 @@ export default defineConfig({
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
   /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? '100%' : undefined,
+  workers: process.env.CI ? 2 : undefined,
 
   reporter: [
     ["list"],
